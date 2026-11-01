@@ -15,3 +15,5 @@ cmake-build-*/
 *.dSYM/
 
 /test_isbn
+
+/test_library
