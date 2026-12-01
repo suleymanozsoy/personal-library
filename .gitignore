@@ -17,3 +17,14 @@ cmake-build-*/
 /test_isbn
 
 /test_library
+
+# SQLite database files
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+
+# Compiled files
+*.o
+*.dSYM/
+/test_*

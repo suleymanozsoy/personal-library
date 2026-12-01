@@ -44,6 +44,7 @@ Book *book_create(const char *title, const char *author, int32_t total_pages, co
     b1->total_pages = total_pages;
     b1->quantity = 1;
     b1->status = UNREAD;
+    b1->current_page = 0;
 
     if (author != NULL && author[0] != '\0')
     {
@@ -59,7 +60,7 @@ Book *book_create(const char *title, const char *author, int32_t total_pages, co
         strcpy(b1->author, author);
     }
 
-    strcpy(b1->isbn,normalized_isbn);
+    strcpy(b1->isbn, normalized_isbn);
 
     return b1;
 }
@@ -73,4 +74,21 @@ void book_destroy(Book *book)
     free(book->title);
     free(book->author);
     free(book);
+}
+
+bool book_update_progress(Book *book, int32_t newPages)
+{
+
+    if (book == NULL)
+        return false;
+
+    if (newPages < 0)
+        return false;
+
+    if (newPages > book->total_pages)
+        return false;
+
+    book->current_page = newPages;
+
+    return true;
 }

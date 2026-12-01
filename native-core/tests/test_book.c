@@ -5,7 +5,7 @@
 int main(void)
 {
 
-    Book *b1 = book_create("The Prince", NULL, 150,NULL);
+    Book *b1 = book_create("The Prince", NULL, 150, NULL);
 
     assert(b1 != NULL);
 
@@ -21,7 +21,7 @@ int main(void)
 
     book_destroy(b1);
 
-    Book *emptyAuthor = book_create("The Prince", "", 150,NULL);
+    Book *emptyAuthor = book_create("The Prince", "", 150, NULL);
 
     assert(emptyAuthor != NULL);
 
@@ -41,7 +41,7 @@ int main(void)
 
     char original[] = "Ruh Adam";
 
-    Book *copy = book_create(original, NULL, 248,NULL);
+    Book *copy = book_create(original, NULL, 248, NULL);
 
     assert(copy != NULL);
 
@@ -57,7 +57,7 @@ int main(void)
 
     char orgnl[] = "Hüseyin Nihal Atsız";
 
-    Book *copy2 = book_create("Ruh Adam", orgnl, 248,NULL);
+    Book *copy2 = book_create("Ruh Adam", orgnl, 248, NULL);
 
     assert(copy2 != NULL);
 
@@ -125,6 +125,46 @@ int main(void)
     assert(invalidIsbn == NULL);
 
     book_destroy(isbnBook);
+
+    // Test for updating pages
+
+    Book *progressBook = book_create("Ruh Adam", NULL, 248, NULL);
+
+    assert(progressBook != NULL);
+
+    assert(progressBook->current_page == 0);
+
+    bool updated = book_update_progress(progressBook, 85);
+
+    assert(updated == true);
+    
+    assert(progressBook->current_page == 85);
+
+    updated = book_update_progress(progressBook, 150);
+
+    assert(updated == true);
+    
+    assert(progressBook->current_page == 150);
+
+    updated = book_update_progress(progressBook, 249);
+
+    assert(updated == false);
+    
+    assert(progressBook->current_page == 150);
+
+    updated = book_update_progress(progressBook, -5);
+
+    assert(updated == false);
+    
+    assert(progressBook->current_page == 150);
+
+    updated = book_update_progress(progressBook, 248);
+
+    assert(updated == true);
+    
+    assert(progressBook->current_page == 248);
+
+    book_destroy(progressBook);
 
     return 0;
 }
