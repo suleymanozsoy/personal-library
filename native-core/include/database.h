@@ -17,5 +17,7 @@ bool database_insert_book(Database *db, Book *book);
 
 Library *database_load_books(Database *db);
 
+bool database_set_book_progress(Database *db,Book *book,int32_t new_page);
+
 #endif
 

@@ -160,9 +160,25 @@ bool database_insert_book(Database *db, Book *book)
 
     int step_result = sqlite3_step(stmt);
 
+    sqlite3_int64 new_id = 0;
+
+    if (step_result == SQLITE_DONE)
+    {
+        new_id = sqlite3_last_insert_rowid(db->connection);
+    }
+
     int finalize_result = sqlite3_finalize(stmt);
 
-    return step_result == SQLITE_DONE && finalize_result == SQLITE_OK;
+    if (step_result != SQLITE_DONE ||
+        finalize_result != SQLITE_OK ||
+        new_id <= 0)
+    {
+        return false;
+    }
+
+    book->book_id = new_id;
+
+    return true;
 }
 
 Library *database_load_books(Database *db)
@@ -212,7 +228,6 @@ Library *database_load_books(Database *db)
         int32_t quantity = sqlite3_column_int(stmt, 6);
         int status = sqlite3_column_int(stmt, 7);
 
-
         Book *book = book_create(
             title,
             author,
@@ -226,12 +241,10 @@ Library *database_load_books(Database *db)
             return NULL;
         }
 
-
         book->book_id = book_id;
         book->current_page = current_page;
         book->quantity = quantity;
         book->status = status;
-
 
         if (!library_add_book(lib, book))
         {
@@ -252,4 +265,63 @@ Library *database_load_books(Database *db)
     }
 
     return lib;
+}
+
+bool database_set_book_progress(Database *db, Book *book, int32_t new_page)
+{
+    if (db == NULL || db->connection == NULL || book == NULL)
+        return false;
+
+    if (book->book_id <= 0 ||
+        new_page < 0 ||
+        new_page > book->total_pages)
+        return false;
+
+    const char *sql =
+        "UPDATE books "
+        "SET current_page = ? "
+        "WHERE book_id = ?;";
+
+    sqlite3_stmt *stmt = NULL;
+
+    if (sqlite3_prepare_v2(
+            db->connection, sql, -1, &stmt, NULL) != SQLITE_OK)
+    {
+        sqlite3_finalize(stmt);
+        return false;
+    }
+
+    int result = sqlite3_bind_int(stmt, 1, new_page);
+
+    if (result == SQLITE_OK)
+    {
+        result = sqlite3_bind_int64(
+            stmt, 2, (sqlite3_int64)book->book_id);
+    }
+
+    if (result != SQLITE_OK)
+    {
+        sqlite3_finalize(stmt);
+        return false;
+    }
+
+    int step_result = sqlite3_step(stmt);
+
+    int changed = 0;
+
+    if (step_result == SQLITE_DONE)
+        changed = sqlite3_changes(db->connection);
+
+    int finalize_result = sqlite3_finalize(stmt);
+
+    if (step_result != SQLITE_DONE ||
+        finalize_result != SQLITE_OK ||
+        changed != 1)
+    {
+        return false;
+    }
+
+    book->current_page = new_page;
+
+    return true;
 }

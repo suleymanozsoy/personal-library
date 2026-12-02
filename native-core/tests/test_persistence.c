@@ -23,6 +23,10 @@ int main(void)
     
     assert(database_insert_book(db, book));
 
+    assert(book->book_id > 0);
+
+    assert(database_set_book_progress(db, book, 75));
+
     book_destroy(book);
     
     database_close(db);
@@ -42,6 +46,8 @@ int main(void)
     assert(strcmp(loaded->title, "Ruh Adam") == 0);
     
     assert(loaded->total_pages == 248);
+
+    assert(loaded->current_page == 75); 
 
     printf("Book has been saved successfuly and reloaded!\n");
 
