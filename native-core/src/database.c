@@ -1,6 +1,7 @@
 #include "database.h"
 #include <sqlite3.h>
 #include <stdlib.h>
+#include <string.h>
 
 struct Database
 {
@@ -325,3 +326,231 @@ bool database_set_book_progress(Database *db, Book *book, int32_t new_page)
 
     return true;
 }
+
+static bool database_date_format_ok(const char *date)
+{
+
+    if (date == NULL || strlen(date) != 10)
+        return false;
+
+    if (date[4] != '-' || date[7] != '-')
+        return false;
+
+    for (size_t i = 0; i < 10; i++)
+    {
+        if (i == 4 || i == 7)
+            continue;
+
+        if (date[i] < '0' || date[i] > '9')
+            return false;
+    }
+
+    return true;
+}
+
+bool database_record_reading(Database *db, Book *book, const char *date, int32_t end_page)
+{
+
+    if (db == NULL || db->connection == NULL || book == NULL)
+        return false;
+
+    if (!database_date_format_ok(date))
+        return false;
+
+    int32_t start_page = book->current_page;
+
+    if (book->book_id <= 0 || start_page < 0 || end_page <= start_page || end_page > book->total_pages)
+        return false;
+
+
+    if (sqlite3_exec(
+            db->connection,
+            "BEGIN IMMEDIATE TRANSACTION;",
+            NULL, NULL, NULL) != SQLITE_OK)
+        return false;
+
+    sqlite3_stmt *stmt = NULL;
+    
+    int result;
+
+
+    const char *update_sql =
+        "UPDATE books SET current_page = ? "
+        "WHERE book_id = ? AND current_page = ?;";
+
+    if (sqlite3_prepare_v2(
+            db->connection, update_sql, -1, &stmt, NULL) != SQLITE_OK)
+        goto rollback;
+
+    result = sqlite3_bind_int(stmt, 1, end_page);
+
+    if (result == SQLITE_OK)
+        result = sqlite3_bind_int64(
+            stmt, 2, (sqlite3_int64)book->book_id);
+
+    if (result == SQLITE_OK)
+        result = sqlite3_bind_int(stmt, 3, start_page);
+
+    if (result != SQLITE_OK)
+        goto rollback;
+
+    if (sqlite3_step(stmt) != SQLITE_DONE)
+        goto rollback;
+
+    int changed = sqlite3_changes(db->connection);
+
+    result = sqlite3_finalize(stmt);
+    stmt = NULL;
+
+    if (result != SQLITE_OK || changed != 1)
+        goto rollback;
+
+
+    const char *insert_sql =
+        "INSERT INTO reading_logs "
+        "(book_id, date, start_page, end_page) "
+        "VALUES (?, ?, ?, ?);";
+
+    if (sqlite3_prepare_v2(
+            db->connection, insert_sql, -1, &stmt, NULL) != SQLITE_OK)
+        goto rollback;
+
+    result = sqlite3_bind_int64(
+        stmt, 1, (sqlite3_int64)book->book_id);
+
+    if (result == SQLITE_OK)
+        result = sqlite3_bind_text(
+            stmt, 2, date, -1, SQLITE_TRANSIENT);
+
+    if (result == SQLITE_OK)
+        result = sqlite3_bind_int(stmt, 3, start_page);
+
+    if (result == SQLITE_OK)
+        result = sqlite3_bind_int(stmt, 4, end_page);
+
+    if (result != SQLITE_OK)
+        goto rollback;
+
+    if (sqlite3_step(stmt) != SQLITE_DONE)
+        goto rollback;
+
+    result = sqlite3_finalize(stmt);
+    stmt = NULL;
+
+    if (result != SQLITE_OK)
+        goto rollback;
+
+
+    if (sqlite3_exec(
+            db->connection,
+            "COMMIT;",
+            NULL, NULL, NULL) != SQLITE_OK)
+        goto rollback;
+
+
+    book->current_page = end_page;
+
+    return true;
+
+    rollback:
+    
+    sqlite3_finalize(stmt);
+
+    sqlite3_exec(
+        db->connection,
+        "ROLLBACK;",
+        NULL, NULL, NULL);
+
+    return false;
+}
+
+
+ReadingHistory *database_load_reading_history(Database *db,Book *book)
+{
+    if (db == NULL || db->connection == NULL ||
+        book == NULL || book->book_id <= 0)
+        return NULL;
+
+    const char *sql =
+        "SELECT date, start_page, end_page "
+        "FROM reading_logs "
+        "WHERE book_id = ? "
+        "ORDER BY log_id;";
+
+    sqlite3_stmt *stmt = NULL;
+
+
+    if (sqlite3_prepare_v2(
+            db->connection, sql, -1, &stmt, NULL
+        ) != SQLITE_OK)
+    {
+        sqlite3_finalize(stmt);
+        return NULL;
+    }
+
+
+    if (sqlite3_bind_int64(
+            stmt, 1, (sqlite3_int64)book->book_id
+        ) != SQLITE_OK)
+    {
+        sqlite3_finalize(stmt);
+        return NULL;
+    }
+
+
+    ReadingHistory *history = reading_history_create(book, 4);
+
+    if (history == NULL)
+    {
+        sqlite3_finalize(stmt);
+        return NULL;
+    }
+
+    int result;
+
+
+    while ((result = sqlite3_step(stmt)) == SQLITE_ROW)
+    {
+        const char *date =
+            (const char *)sqlite3_column_text(stmt, 0);
+
+        int32_t start_page =
+            sqlite3_column_int(stmt, 1);
+
+        int32_t end_page =
+            sqlite3_column_int(stmt, 2);
+
+
+        ReadingLog *log = reading_log_create(book,date,start_page,end_page);
+
+        if (log == NULL)
+            goto failure;
+
+
+        if (!reading_history_add_log(history, log))
+        {
+            reading_log_destroy(log);
+            goto failure;
+        }
+    }
+
+    int finalize_result = sqlite3_finalize(stmt);
+
+    if (result != SQLITE_DONE ||
+        finalize_result != SQLITE_OK)
+    {
+        reading_history_destroy(history);
+        return NULL;
+    }
+
+    return history;
+
+    failure:
+    
+    sqlite3_finalize(stmt);
+    
+    reading_history_destroy(history);
+    
+    return NULL;
+}
+
